@@ -1,5 +1,7 @@
 # AgentForge
 
+![CI](https://github.com/YOUR_USERNAME/agentforge/actions/workflows/ci.yml/badge.svg)
+
 A platform to create AI agents, run them safely with human approval,
 and measure their quality, speed and cost.
 
