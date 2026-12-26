@@ -8,7 +8,16 @@ import httpx
 
 
 class LLMError(Exception):
-    """Raised when a model call fails (network, bad key, bad reply)."""
+    """Raised when a model call fails (network, bad key, bad reply).
+
+    `retryable` is True for temporary problems (timeouts, rate limits, server errors)
+    where trying again a moment later may work. It is False for permanent ones
+    (wrong key, wrong model name, bad request) where retrying is pointless.
+    """
+
+    def __init__(self, message: str, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.retryable = retryable
 
 
 @dataclass(frozen=True)
@@ -49,6 +58,11 @@ def elapsed_ms(start: float) -> int:
     return int((time.perf_counter() - start) * 1000)
 
 
+def is_retryable_status(status_code: int) -> bool:
+    """Timeouts, rate limits and server errors are temporary. Other 4xx errors are not."""
+    return status_code in (408, 429) or status_code >= 500
+
+
 def post_json(
     client: httpx.Client,
     url: str,
@@ -59,10 +73,13 @@ def post_json(
     try:
         response = client.post(url, json=payload, headers=headers)
     except httpx.HTTPError as error:
-        raise LLMError(f"Could not reach the model server: {error}") from error
+        raise LLMError(f"Could not reach the model server: {error}", retryable=True) from error
 
     if response.status_code >= 400:
-        raise LLMError(f"Model server returned {response.status_code}: {response.text[:200]}")
+        raise LLMError(
+            f"Model server returned {response.status_code}: {response.text[:200]}",
+            retryable=is_retryable_status(response.status_code),
+        )
 
     try:
         return response.json()
