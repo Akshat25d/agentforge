@@ -11,13 +11,24 @@ class Settings(BaseSettings):
 
     app_env: str = "local"
 
-    # Which model to use: fake | ollama | groq
+    # Main model: fake | ollama | groq | gemini
     llm_provider: str = "ollama"
-    llm_model: str = "llama3.1"
-    llm_timeout_seconds: float = 120.0
+    # Model name for the MAIN provider. If empty, the provider's own *_MODEL below is used.
+    llm_model: str = ""
+    # Backups, tried in order if the main one fails. Example: "gemini,ollama"
+    llm_fallback_providers: str = ""
 
+    llm_timeout_seconds: float = 120.0
+    llm_max_retries: int = 2  # extra tries after the first one, for temporary errors
+    llm_retry_base_delay: float = 1.0  # seconds; doubles after each failed try
+
+    # Each provider has its own model name, so a backup provider can use the right one.
     ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "llama3.1"
     groq_api_key: str = ""
+    groq_model: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = ""
 
     model_config = SettingsConfigDict(env_file=ROOT_DIR / ".env", extra="ignore")
 
