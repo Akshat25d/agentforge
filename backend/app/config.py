@@ -30,6 +30,12 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = ""
 
+    # Logging: set LOG_JSON=true in production so logs can be searched by tools.
+    log_level: str = "INFO"
+    log_json: bool = False
+
+    jwt_secret: str = ""  # used later for login; declared now so it can be hidden in logs
+
     model_config = SettingsConfigDict(env_file=ROOT_DIR / ".env", extra="ignore")
 
 
