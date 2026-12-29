@@ -30,6 +30,15 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = ""
 
+    # Database (Postgres in Docker; see .env.example for the local URL)
+    database_url: str = ""
+
+    # Document upload limits
+    max_upload_bytes: int = 20 * 1024 * 1024  # 20 MB
+    max_pdf_pages: int = 500
+    # Until login exists, everything belongs to one workspace. Every query still filters by it.
+    default_workspace_id: str = "default"
+
     # Logging: set LOG_JSON=true in production so logs can be searched by tools.
     log_level: str = "INFO"
     log_json: bool = False

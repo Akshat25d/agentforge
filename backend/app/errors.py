@@ -26,6 +26,16 @@ _HTTP_CODES = {
 }
 
 
+class AppError(Exception):
+    """An expected problem with a clear, safe message (wrong file, not found, too large)."""
+
+    def __init__(self, status_code: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+
+
 def error_response(
     request: Request,
     status_code: int,
@@ -45,6 +55,10 @@ def error_response(
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(AppError)
+    async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
+        return error_response(request, exc.status_code, exc.code, exc.message)
+
     @app.exception_handler(LLMError)
     async def handle_llm_error(request: Request, exc: LLMError) -> JSONResponse:
         logger.error("model call failed: %s", exc)  # the details stay in the logs
