@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.api import llm
+from app.api import documents, llm
 from app.config import Settings
 from app.config import settings as default_settings
 from app.errors import register_error_handlers
@@ -17,8 +17,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app = FastAPI(title="AgentForge", version="0.1.0")
+    app.state.settings = s  # routes read their limits from here (see api/deps.py)
     register_middleware(app)
     register_error_handlers(app)
+
+    app.include_router(documents.router)
 
     # Diagnostic routes cost model quota, so they are off in production until we add login.
     if s.app_env != "production":
