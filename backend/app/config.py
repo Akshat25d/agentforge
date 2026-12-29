@@ -1,14 +1,42 @@
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# .env lives in the project root, so it is found no matter where you run from.
+ROOT_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
     """All settings come from environment variables or the .env file."""
 
     app_env: str = "local"
-    llm_provider: str = "ollama"
-    llm_model: str = "llama3.1"
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # Main model: fake | ollama | groq | gemini
+    llm_provider: str = "ollama"
+    # Model name for the MAIN provider. If empty, the provider's own *_MODEL below is used.
+    llm_model: str = ""
+    # Backups, tried in order if the main one fails. Example: "gemini,ollama"
+    llm_fallback_providers: str = ""
+
+    llm_timeout_seconds: float = 120.0
+    llm_max_retries: int = 2  # extra tries after the first one, for temporary errors
+    llm_retry_base_delay: float = 1.0  # seconds; doubles after each failed try
+
+    # Each provider has its own model name, so a backup provider can use the right one.
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "llama3.1"
+    groq_api_key: str = ""
+    groq_model: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = ""
+
+    # Logging: set LOG_JSON=true in production so logs can be searched by tools.
+    log_level: str = "INFO"
+    log_json: bool = False
+
+    jwt_secret: str = ""  # used later for login; declared now so it can be hidden in logs
+
+    model_config = SettingsConfigDict(env_file=ROOT_DIR / ".env", extra="ignore")
 
 
 settings = Settings()
