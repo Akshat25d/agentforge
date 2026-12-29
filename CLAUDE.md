@@ -8,11 +8,9 @@ A platform to create, run, safely supervise and measure AI agents. Backend: Fast
 
 ## Current focus
 
-Update this section at the start of each work session.
-
-- Current phase: (e.g. Phase 1: core RAG)
-- Working on: (one task)
-- Do not touch: (areas that are finished or fragile)
+- Current phase: Phase 1, Core RAG (starting)
+- Working on: document upload and text extraction
+- Do not touch: models/ (adapter), errors.py, logging_config.py (finished and tested)
 
 ## Commands
 
@@ -34,6 +32,7 @@ npm run dev                      # frontend (from /frontend)
 - `backend/app/tools/`: tool wrappers. `mcp_servers/` holds the MCP servers.
 - `evals/`: test sets and scoring code.
 - `frontend/`: web app.
+- `backend/app/errors.py`, `logging_config.py`, `middleware.py`, `request_context.py`: shared plumbing. Change with care.
 
 ## Coding rules
 
@@ -44,6 +43,11 @@ npm run dev                      # frontend (from /frontend)
 5. Every new feature gets at least one test.
 6. Prefer simple code over clever code. Add a short comment for any non-obvious choice.
 7. Log with structured logs. Never log personal data or raw documents.
+8. Use `logging.getLogger(__name__)`. Never use `print()` in app code.
+9. Never log prompts, documents, API keys or personal data. Log sizes and IDs instead.
+10. Model failures raise `LLMError`. API errors use the standard format in `errors.py`.
+11. Each provider has its own `*_MODEL` setting. `LLM_MODEL` only overrides the main one.
+12. Helper scripts (`bootstrap.py`, `apply_day*.py`) live outside the repository.
 
 ## Safety rules (never break)
 
