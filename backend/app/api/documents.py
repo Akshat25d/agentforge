@@ -15,9 +15,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import SettingsDep, WorkspaceId
-from app.db.models import Document, Page
+from app.db.models import Chunk, Document, Page
 from app.db.session import DbSession
 from app.errors import AppError
+from app.rag.ingest import replace_chunks
 from app.rag.pdf import PdfError, extract_pages
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,7 @@ class DocumentOut(BaseModel):
     filename: str
     page_count: int
     char_count: int
+    chunk_count: int
     size_bytes: int
     sha256: str
     status: str
@@ -39,6 +41,22 @@ class DocumentOut(BaseModel):
 
 class UploadOut(DocumentOut):
     duplicate: bool = False  # True if this exact file was uploaded before
+
+
+class ChunkOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    chunk_index: int
+    page_number: int
+    char_count: int
+    text: str
+
+
+class RechunkOut(BaseModel):
+    document_id: uuid.UUID
+    chunk_count: int
+    chunk_size: int
+    chunk_overlap: int
 
 
 class PageOut(BaseModel):
@@ -113,6 +131,7 @@ def upload_document(
         )
 
     document = Document(
+        id=uuid.uuid4(),
         workspace_id=workspace_id,
         filename=safe_filename(file.filename),
         sha256=digest,
@@ -121,8 +140,10 @@ def upload_document(
         char_count=char_count,
     )
     document.pages = [Page(page_number=n, text=text) for n, text in enumerate(texts, start=1)]
-    db.add(document)
     try:
+        db.add(document)
+        db.flush()  # the document must exist before its chunks can point to it
+        replace_chunks(db, document, texts, settings.chunk_size, settings.chunk_overlap)
         db.commit()
     except IntegrityError:
         # Two identical uploads arrived at the same moment. Return the one that won.
@@ -139,6 +160,7 @@ def upload_document(
         extra={
             "document_id": str(document.id),
             "pages": document.page_count,
+            "chunks": document.chunk_count,
             "chars": document.char_count,
             "size_bytes": document.size_bytes,
         },
@@ -182,6 +204,56 @@ def get_page(
     if page is None:
         raise AppError(404, "page_not_found", "Page not found.")
     return PageOut(document_id=document.id, page_number=page.page_number, text=page.text)
+
+
+@router.get("/{document_id}/chunks", response_model=list[ChunkOut])
+def list_chunks(
+    document_id: uuid.UUID,
+    db: DbSession,
+    workspace_id: WorkspaceId,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[Chunk]:
+    """The pieces this document is split into, in reading order."""
+    document = _get_document(db, workspace_id, document_id)
+    query = (
+        select(Chunk)
+        .where(Chunk.document_id == document.id, Chunk.workspace_id == workspace_id)
+        .order_by(Chunk.chunk_index)
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(query))
+
+
+@router.post("/{document_id}/rechunk", response_model=RechunkOut)
+def rechunk_document(
+    document_id: uuid.UUID,
+    db: DbSession,
+    workspace_id: WorkspaceId,
+    settings: SettingsDep,
+    chunk_size: Annotated[int | None, Query(ge=200, le=4000)] = None,
+    chunk_overlap: Annotated[int | None, Query(ge=0, le=1000)] = None,
+) -> RechunkOut:
+    """Split the document again, optionally with different sizes, to compare results."""
+    size = chunk_size or settings.chunk_size
+    overlap = settings.chunk_overlap if chunk_overlap is None else chunk_overlap
+    if overlap >= size:
+        raise AppError(
+            422, "invalid_chunk_settings", "chunk_overlap must be smaller than chunk_size."
+        )
+
+    document = _get_document(db, workspace_id, document_id)
+    texts = [page.text for page in document.pages]
+    count = replace_chunks(db, document, texts, size, overlap)
+    db.commit()
+    logger.info(
+        "document rechunked",
+        extra={"document_id": str(document.id), "chunks": count, "size": size, "overlap": overlap},
+    )
+    return RechunkOut(
+        document_id=document.id, chunk_count=count, chunk_size=size, chunk_overlap=overlap
+    )
 
 
 @router.delete("/{document_id}", status_code=204)

@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     # Document upload limits
     max_upload_bytes: int = 20 * 1024 * 1024  # 20 MB
     max_pdf_pages: int = 500
+    # How documents are split for search. Sizes are in characters (about 4 per word piece).
+    chunk_size: int = 800
+    chunk_overlap: int = 150
     # Until login exists, everything belongs to one workspace. Every query still filters by it.
     default_workspace_id: str = "default"
 
