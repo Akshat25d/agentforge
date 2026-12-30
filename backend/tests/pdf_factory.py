@@ -6,7 +6,7 @@ def _escape(text: str) -> str:
 
 
 def make_pdf(pages: list[str]) -> bytes:
-    """One page per string. An empty string makes a page with no text."""
+    """One page per string. Use a newline for several lines; empty means no text."""
     objects: list[bytes] = []
     n = len(pages)
     # Object numbers: 1 = catalog, 2 = page list, 3 = font, then (page, content) pairs.
@@ -22,7 +22,10 @@ def make_pdf(pages: list[str]) -> bytes:
                 f"/Resources << /Font << /F1 3 0 R >> >> /Contents {content_id} 0 R >>"
             ).encode()
         )
-        stream = f"BT /F1 12 Tf 72 720 Td ({_escape(text)}) Tj ET".encode() if text else b""
+        stream = b""
+        if text:
+            shown = " T* ".join(f"({_escape(line)}) Tj" for line in text.split("\n"))
+            stream = f"BT /F1 12 Tf 14 TL 72 720 Td {shown} ET".encode()
         objects.append(
             b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream"
         )

@@ -26,7 +26,8 @@ class Document(Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     page_count: Mapped[int] = mapped_column(Integer)
     char_count: Mapped[int] = mapped_column(Integer)
-    # extracted -> (later) chunked -> indexed
+    chunk_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # extracted -> chunked -> (later) indexed
     status: Mapped[str] = mapped_column(String(20), default="extracted")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
@@ -34,6 +35,11 @@ class Document(Base):
         back_populates="document",
         cascade="all, delete-orphan",
         order_by="Page.page_number",
+    )
+    chunks: Mapped[list["Chunk"]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+        order_by="Chunk.chunk_index",
     )
 
 
@@ -51,3 +57,25 @@ class Page(Base):
     text: Mapped[str] = mapped_column(Text)
 
     document: Mapped[Document] = relationship(back_populates="pages")
+
+
+class Chunk(Base):
+    """A small piece of one page, sized for search. Created from pages, so it can be rebuilt."""
+
+    __tablename__ = "chunks"
+    __table_args__ = (
+        UniqueConstraint("document_id", "chunk_index", name="uq_chunks_document_id_chunk_index"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    # Copied from the document so searches can filter by workspace without a join.
+    workspace_id: Mapped[str] = mapped_column(String(64), index=True)
+    chunk_index: Mapped[int] = mapped_column(Integer)  # 0, 1, 2... in reading order
+    page_number: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    char_count: Mapped[int] = mapped_column(Integer)
+
+    document: Mapped[Document] = relationship(back_populates="chunks")
