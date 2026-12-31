@@ -1,44 +1,13 @@
 import uuid
 
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete, func, select
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
 
 from app.api.documents import safe_filename
-from app.config import Settings
-from app.db.base import Base
 from app.db.models import Chunk, Document, Page
-from app.db.session import get_db
-from app.main import create_app
+from tests.env import Env
 from tests.pdf_factory import make_pdf
-
-
-class Env:
-    """A test app with its own empty in-memory database."""
-
-    def __init__(self, **settings_overrides) -> None:
-        self.engine = create_engine(
-            "sqlite://",
-            connect_args={"check_same_thread": False},
-            poolclass=StaticPool,  # one shared in-memory database for all threads
-        )
-        Base.metadata.create_all(self.engine)
-        self.app = create_app(Settings(_env_file=None, **settings_overrides))
-        self.app.dependency_overrides[get_db] = self._session
-        self.client = TestClient(self.app, raise_server_exceptions=False)
-
-    def _session(self):
-        with Session(self.engine) as session:
-            yield session
-
-    def upload(self, data: bytes, filename: str = "test.pdf"):
-        return self.client.post("/documents", files={"file": (filename, data, "application/pdf")})
-
-    def count(self, model) -> int:
-        with Session(self.engine) as session:
-            return session.scalar(select(func.count()).select_from(model))
 
 
 @pytest.fixture

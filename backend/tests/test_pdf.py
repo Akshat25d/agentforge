@@ -23,6 +23,10 @@ def test_clean_text_removes_nul_and_fixes_line_endings():
     assert clean_text("  a\x00b\r\nc\rd  ") == "ab\nc\nd"
 
 
+def test_clean_text_removes_junk_control_characters_but_keeps_tabs_and_newlines():
+    assert clean_text("\x7f Check\x01 this\tand\nthat") == "Check this\tand\nthat"
+
+
 def test_not_a_pdf_is_rejected():
     with pytest.raises(PdfError) as info:
         extract_pages(b"hello, I am a text file", max_pages=10)

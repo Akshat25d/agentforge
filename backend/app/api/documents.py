@@ -10,14 +10,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, Path, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import SettingsDep, WorkspaceId
+from app.api.deps import EmbedderDep, SettingsDep, VectorStoreDep, WorkspaceId
 from app.db.models import Chunk, Document, Page
 from app.db.session import DbSession
 from app.errors import AppError
+from app.rag.indexing import index_document
 from app.rag.ingest import replace_chunks
 from app.rag.pdf import PdfError, extract_pages
 
@@ -36,6 +37,7 @@ class DocumentOut(BaseModel):
     size_bytes: int
     sha256: str
     status: str
+    embedding_model: str | None = None
     created_at: datetime
 
 
@@ -57,6 +59,17 @@ class RechunkOut(BaseModel):
     chunk_count: int
     chunk_size: int
     chunk_overlap: int
+
+
+class IndexOut(BaseModel):
+    document_id: uuid.UUID
+    chunk_count: int
+    embedding_model: str
+
+
+class IndexPendingOut(BaseModel):
+    indexed: list[IndexOut]
+    remaining: int  # documents still waiting. Call again if this is not 0.
 
 
 class PageOut(BaseModel):
@@ -232,6 +245,7 @@ def rechunk_document(
     db: DbSession,
     workspace_id: WorkspaceId,
     settings: SettingsDep,
+    store: VectorStoreDep,
     chunk_size: Annotated[int | None, Query(ge=200, le=4000)] = None,
     chunk_overlap: Annotated[int | None, Query(ge=0, le=1000)] = None,
 ) -> RechunkOut:
@@ -245,6 +259,7 @@ def rechunk_document(
 
     document = _get_document(db, workspace_id, document_id)
     texts = [page.text for page in document.pages]
+    store.delete_document(str(document.id))  # the old vectors point at chunks that will vanish
     count = replace_chunks(db, document, texts, size, overlap)
     db.commit()
     logger.info(
@@ -256,10 +271,64 @@ def rechunk_document(
     )
 
 
-@router.delete("/{document_id}", status_code=204)
-def delete_document(document_id: uuid.UUID, db: DbSession, workspace_id: WorkspaceId) -> Response:
+@router.post("/index-pending", response_model=IndexPendingOut)
+def index_pending_documents(
+    db: DbSession,
+    workspace_id: WorkspaceId,
+    embedder: EmbedderDep,
+    store: VectorStoreDep,
+    batch: Annotated[int, Query(ge=1, le=20)] = 5,
+) -> IndexPendingOut:
+    """Index documents that are not indexed with the current embedding model yet."""
+    waiting = (
+        Document.workspace_id == workspace_id,
+        Document.chunk_count > 0,
+        or_(Document.embedding_model.is_(None), Document.embedding_model != embedder.model),
+    )
+    documents = list(
+        db.scalars(select(Document).where(*waiting).order_by(Document.created_at).limit(batch))
+    )
+    done = []
+    for document in documents:
+        count = index_document(db, store, embedder, document)
+        db.commit()
+        done.append(
+            IndexOut(document_id=document.id, chunk_count=count, embedding_model=embedder.model)
+        )
+        logger.info("document indexed", extra={"document_id": str(document.id), "chunks": count})
+    remaining = len(list(db.scalars(select(Document.id).where(*waiting))))
+    return IndexPendingOut(indexed=done, remaining=remaining)
+
+
+@router.post("/{document_id}/index", response_model=IndexOut)
+def index_one_document(
+    document_id: uuid.UUID,
+    db: DbSession,
+    workspace_id: WorkspaceId,
+    embedder: EmbedderDep,
+    store: VectorStoreDep,
+) -> IndexOut:
+    """Create (or refresh) the search vectors for one document."""
     document = _get_document(db, workspace_id, document_id)
-    db.delete(document)  # its pages are deleted too
+    count = index_document(db, store, embedder, document)
+    db.commit()
+    logger.info(
+        "document indexed",
+        extra={"document_id": str(document.id), "chunks": count, "embedding_model": embedder.model},
+    )
+    return IndexOut(document_id=document.id, chunk_count=count, embedding_model=embedder.model)
+
+
+@router.delete("/{document_id}", status_code=204)
+def delete_document(
+    document_id: uuid.UUID,
+    db: DbSession,
+    workspace_id: WorkspaceId,
+    store: VectorStoreDep,
+) -> Response:
+    document = _get_document(db, workspace_id, document_id)
+    store.delete_document(str(document.id))  # first, so no search result can outlive the document
+    db.delete(document)  # its pages and chunks are deleted too
     db.commit()
     logger.info("document deleted", extra={"document_id": str(document_id)})
     return Response(status_code=204)

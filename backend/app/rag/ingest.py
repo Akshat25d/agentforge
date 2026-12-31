@@ -30,4 +30,5 @@ def replace_chunks(
     )
     document.chunk_count = len(pieces)
     document.status = "chunked"
+    document.embedding_model = None  # old vectors no longer match these chunks
     return len(pieces)

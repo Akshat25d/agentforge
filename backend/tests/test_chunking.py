@@ -164,3 +164,8 @@ def test_build_chunks_drops_footers():
     texts = [chunk.text for chunk in build_chunks(make_pages(5), size=800, overlap=150)]
     assert len(texts) == 5
     assert not any("Acme Router Guide" in text or "Page " in text for text in texts)
+
+
+def test_build_chunks_strips_control_characters_from_older_stored_pages():
+    chunks = build_chunks(["\x7f Check the cable.\x01 Then restart."], size=800, overlap=150)
+    assert [c.text for c in chunks] == ["Check the cable. Then restart."]
