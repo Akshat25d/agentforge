@@ -4,6 +4,8 @@ import io
 
 from pypdf import PdfReader
 
+from app.rag.text import strip_control_chars
+
 
 class PdfError(Exception):
     """The PDF cannot be used. `code` and `message` are safe to show to the caller."""
@@ -15,8 +17,8 @@ class PdfError(Exception):
 
 
 def clean_text(text: str) -> str:
-    """Postgres cannot store NUL characters, and line endings vary between PDFs."""
-    text = text.replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n")
+    """Remove junk control characters (Postgres cannot store NUL) and unify line endings."""
+    text = strip_control_chars(text).replace("\r\n", "\n").replace("\r", "\n")
     return text.strip()
 
 

@@ -49,6 +49,7 @@ npm run dev                      # frontend (from /frontend)
 11. Each provider has its own `*_MODEL` setting. `LLM_MODEL` only overrides the main one.
 12. Helper scripts (`bootstrap.py`, `apply_day*.py`) live outside the repository.
 13. Database changes: edit the model, run `alembic revision --autogenerate -m "what changed"` from `backend/`, read the generated file, then commit it. Never edit tables by hand.
+14. Derived data (chunks, later embeddings) must be rebuildable from the stored raw text. Never edit it by hand.
 
 ## Safety rules (never break)
 

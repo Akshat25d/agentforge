@@ -30,6 +30,13 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = ""
 
+    # Vector search. The embedding model turns text into numbers; Qdrant stores and searches them.
+    qdrant_url: str = "http://localhost:6333"
+    embedding_provider: str = "fastembed"  # fastembed | ollama | fake
+    embedding_model: str = ""  # empty = a sensible default for the chosen provider
+    embedding_batch_size: int = 32
+    embedding_cache_dir: str = ""  # empty = data/models in the project folder
+
     # Database (Postgres in Docker; see .env.example for the local URL)
     database_url: str = ""
 

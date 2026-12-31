@@ -14,6 +14,8 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
+from app.rag.text import strip_control_chars
+
 # Try the biggest natural break first, then smaller ones.
 SEPARATORS = ("\n\n", "\n", ". ", " ")
 
@@ -142,7 +144,7 @@ def split_text(text: str, size: int, overlap: int) -> list[str]:
 
 def build_chunks(page_texts: list[str], size: int, overlap: int) -> list[ChunkData]:
     """Chunk a whole document. Page numbers start at 1; chunk numbers start at 0."""
-    cleaned = remove_repeated_edges(page_texts)
+    cleaned = remove_repeated_edges([strip_control_chars(text) for text in page_texts])
     chunks: list[ChunkData] = []
     for page_number, text in enumerate(cleaned, start=1):
         for piece in split_text(text, size, overlap):
