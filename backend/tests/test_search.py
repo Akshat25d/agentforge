@@ -30,6 +30,10 @@ def search(env: Env, query: str, **extra):
     return env.client.post("/search", json={"query": query, "top_k": 3, **extra})
 
 
+def vector_search(env: Env, query: str, **extra):
+    return search(env, query, mode="vector", rerank=False, **extra)
+
+
 def test_indexing_marks_the_document_and_records_the_model():
     env = Env()
     document_id = env.upload(make_pdf(MANUAL)).json()["id"]
@@ -54,10 +58,10 @@ def test_search_finds_the_right_page_and_names_the_file():
     assert scores == sorted(scores, reverse=True)
 
 
-def test_search_before_anything_is_indexed_returns_nothing():
+def test_vector_search_before_anything_is_indexed_returns_nothing():
     env = Env()
     env.upload(make_pdf(MANUAL))
-    response = search(env, "factory reset")
+    response = vector_search(env, "factory reset")
     assert response.status_code == 200
     assert response.json()["results"] == []
 
@@ -88,7 +92,7 @@ def test_search_never_returns_another_workspaces_chunks():
     env.store.upsert_document(
         env.embedder.model, "someone-else", "other-doc", [VectorPoint(777, vector, 1, 0)]
     )
-    ids = {r["chunk_id"] for r in search(env, "factory reset button").json()["results"]}
+    ids = {r["chunk_id"] for r in vector_search(env, "factory reset button").json()["results"]}
     assert 777 not in ids
 
 
@@ -99,7 +103,7 @@ def test_search_skips_vectors_whose_chunk_no_longer_exists():
     env.store.upsert_document(
         env.embedder.model, "default", "ghost-doc", [VectorPoint(999999, vector, 1, 0)]
     )
-    results = search(env, "factory reset button").json()["results"]
+    results = vector_search(env, "factory reset button").json()["results"]
     assert results and all(r["chunk_id"] != 999999 for r in results)
 
 
@@ -137,7 +141,7 @@ def test_rechunk_removes_vectors_and_resets_status():
     document = env.client.get(f"/documents/{document_id}").json()
     assert document["status"] == "chunked"
     assert document["embedding_model"] is None
-    assert search(env, "factory reset").json()["results"] == []
+    assert vector_search(env, "factory reset").json()["results"] == []
 
 
 def test_deleting_a_document_removes_its_vectors():
@@ -191,5 +195,5 @@ def test_search_index_outage_gives_a_clean_503_and_keeps_the_document():
 def test_separate_environments_do_not_share_an_index():
     first, second = Env(), Env()
     upload_and_index(first, MANUAL, "guide.pdf")
-    assert search(second, "factory reset").json()["results"] == []
+    assert vector_search(second, "factory reset").json()["results"] == []
     assert isinstance(first.store._client, QdrantClient)

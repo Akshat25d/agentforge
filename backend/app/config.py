@@ -37,6 +37,13 @@ class Settings(BaseSettings):
     embedding_batch_size: int = 32
     embedding_cache_dir: str = ""  # empty = data/models in the project folder
 
+    # Search behaviour
+    candidate_pool: int = 30  # how many candidates each search method hands to the merge step
+    rerank_candidates: int = 20  # how many merged candidates the re-ranker reads
+    reranker_provider: str = "fastembed"  # fastembed | fake | none
+    reranker_model: str = ""  # empty = a sensible default for the chosen provider
+    rerank_by_default: bool = True
+
     # Database (Postgres in Docker; see .env.example for the local URL)
     database_url: str = ""
 
